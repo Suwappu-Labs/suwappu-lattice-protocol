@@ -371,8 +371,8 @@ and the read-back command are in
 
 **Limits of this measurement:**
 
-- One quorum transaction on one testnet. Sources are verified on Sourcify
-  and Blockscout, not on Basescan.
+- One quorum transaction on one testnet. Sources are verified on
+  Basescan, Sourcify and Blockscout.
 - The verifier is unaudited and the prototype is unreviewed.
 - Only ML-DSA-65 with an empty context was signed. LTP's signing side
   has no context parameter yet.
