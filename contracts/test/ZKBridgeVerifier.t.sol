@@ -494,6 +494,15 @@ contract RejectingSP1Verifier is ISP1VerifierWithHash {
     }
 }
 
+/// @dev Has code and the right interface, but reports a zero verifier hash.
+contract ZeroHashSP1Verifier is ISP1VerifierWithHash {
+    function verifyProof(bytes32, bytes calldata, bytes calldata) external pure override {}
+
+    function VERIFIER_HASH() external pure override returns (bytes32) {
+        return bytes32(0);
+    }
+}
+
 /// @notice LTP-A-007: once production-locked, no path that anyone can satisfy
 ///         without a real proof may finalize an anchor.
 contract ZKBridgeVerifierProductionTest is Test {
@@ -646,6 +655,100 @@ contract ZKBridgeVerifierProductionTest is Test {
         assertTrue(zk.isProductionReady(1));
     }
 
+    // --- success paths and observability (gaps found by mutation testing) ---
+
+    event ProductionModeLocked();
+    event ProofVerified(
+        bytes32 indexed anchorDigest, bytes32 sthRootHash, bytes32 operatorVkHash, uint64 sthSequence
+    );
+
+    event SP1VerifierUpdated(address indexed verifier, bytes32 indexed vkey);
+
+    function test_setSP1Verifier_rejects_zero_hash_verifier() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        address bad = address(new ZeroHashSP1Verifier());
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.IncompatibleSP1Verifier.selector, bad)
+        );
+        zk.setSP1Verifier(bad, VKEY);
+        assertEq(zk.sp1Verifier(), address(0));
+    }
+
+    function test_setSP1Verifier_emits_event() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        address v = address(new CompliantSP1Verifier());
+        vm.expectEmit(address(zk));
+        emit SP1VerifierUpdated(v, VKEY);
+        vm.prank(admin);
+        zk.setSP1Verifier(v, VKEY);
+    }
+
+    function test_each_zero_public_input_is_rejected_on_its_own() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        ZKBridgeVerifier.PublicInputs memory inp = _inputs();
+
+        inp.sthRootHash = bytes32(0);
+        vm.expectRevert(ZKBridgeVerifier.InvalidPublicInputs.selector);
+        zk.verifyAndFinalize(DIGEST, new bytes(260), inp);
+
+        inp = _inputs();
+        inp.operatorVkHash = bytes32(0);
+        vm.expectRevert(ZKBridgeVerifier.InvalidPublicInputs.selector);
+        zk.verifyAndFinalize(DIGEST, new bytes(260), inp);
+
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_risc_zero_mode_accepts_nothing_even_unlocked() public {
+        // MODE_RISC_ZERO has no backend. It must not fall through to the
+        // STARK tag check.
+        ZKBridgeVerifier zk = _deploy(2);
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, _forgedStarkProof(), _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_unlocked_admin_can_switch_modes() public {
+        ZKBridgeVerifier zk = _deploy(0);
+        vm.prank(admin);
+        zk.setVerificationMode(3);
+        assertEq(zk.verificationMode(), 3);
+    }
+
+    function test_locked_admin_can_reselect_sp1() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        vm.prank(admin);
+        zk.setVerificationMode(1);
+        assertEq(zk.verificationMode(), 1);
+        assertTrue(zk.productionMode());
+    }
+
+    function test_lock_emits_event() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        vm.startPrank(admin);
+        zk.setSP1Verifier(address(new CompliantSP1Verifier()), VKEY);
+        vm.expectEmit(address(zk));
+        emit ProductionModeLocked();
+        zk.lockProduction();
+        vm.stopPrank();
+    }
+
+    function test_locked_acceptance_emits_event_and_marks_proof_used() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        bytes memory proof = new bytes(260);
+        bytes32 proofId =
+            keccak256(abi.encodePacked(proof, STH_ROOT, OP_VK_HASH, TREE_SIZE, STH_SEQ));
+        assertFalse(zk.isProofUsed(proofId));
+
+        vm.expectEmit(address(zk));
+        emit ProofVerified(DIGEST, STH_ROOT, OP_VK_HASH, STH_SEQ);
+        zk.verifyAndFinalize(DIGEST, proof, _inputs());
+
+        assertTrue(zk.isProofUsed(proofId));
+    }
+
     // --- verification once locked ---
 
     function test_locked_rejects_forged_stark_proof() public {
@@ -664,6 +767,30 @@ contract ZKBridgeVerifierProductionTest is Test {
         vm.prank(attacker);
         vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
         zk.verifyAndFinalize(DIGEST, blob, _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    /// Defence in depth. The public interface cannot put a locked contract
+    /// on a forgeable backend (the tests above and the invariant suite
+    /// show that), so force that state directly in storage, as a future
+    /// bug or a bad upgrade might, and check the verify-time guard still
+    /// refuses the forged proof.
+    function test_locked_verify_time_guard_holds_if_state_is_corrupted() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+
+        // slot 1 packs challengeContract (20 bytes), verificationMode (1), productionMode (1).
+        bytes32 slot1 = vm.load(address(zk), bytes32(uint256(1)));
+        uint256 modeMask = uint256(0xff) << 160;
+        bytes32 forced = bytes32((uint256(slot1) & ~modeMask) | (uint256(3) << 160));
+        vm.store(address(zk), bytes32(uint256(1)), forced);
+        assertEq(zk.verificationMode(), 3, "storage layout assumption is stale");
+        assertTrue(zk.productionMode(), "storage layout assumption is stale");
+
+        vm.prank(attacker);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(3))
+        );
+        zk.verifyAndFinalize(DIGEST, _forgedStarkProof(), _inputs());
         assertFalse(challenge.isFinalized(DIGEST));
     }
 
