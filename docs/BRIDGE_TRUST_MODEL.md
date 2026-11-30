@@ -83,7 +83,15 @@ through the simulated backend*, at which point an anchor can be forged
 by anyone, instantly, with zero stake at risk. There is no evidence in
 the repo that this has happened, only that it is currently possible.
 
-Switching to a real backend (`MODE_SP1`, `MODE_RISC_ZERO`, `MODE_STARK`)
+In source (not yet deployed), `lockProduction()` now goes further than
+refusing `MODE_SIMULATED`: it succeeds only when the mode is `MODE_SP1`
+with a configured SP1 verifier and a non-zero program key, and a locked
+contract rejects every other backend. `MODE_STARK` is in the same class
+as `MODE_SIMULATED` — its check is a keccak tag over bytes the caller
+supplies — and `MODE_RISC_ZERO` is not implemented, so neither can be
+selected once locked.
+
+Switching to a real backend (today that means `MODE_SP1` only)
 is not simply a config flip: as of this writing, ZK-proving of the
 ML-DSA/Dilithium signatures this bridge would need to attest to has no
 audited, production-grade implementation anywhere in the ecosystem

@@ -36,8 +36,12 @@ contract ZKBridgeVerifier {
     address public admin;
     OptimisticBridgeChallenge public challengeContract;
     uint8 public verificationMode;
-    /// @notice When true, MODE_SIMULATED is rejected at verify time and
-    ///         the flag itself becomes irreversibly locked.
+    /// @notice When true, only a backend that performs real cryptographic
+    ///         verification is accepted (today: MODE_SP1 with a configured
+    ///         verifier and program key), and the flag itself is
+    ///         irreversibly locked. MODE_SIMULATED, MODE_STARK (a keccak tag
+    ///         over public bytes, computable by anyone) and MODE_SP1 without
+    ///         a verifier are all refused.
     ///         LTP-A-007 (docs/security/audits/internal/SECURITY_AUDIT_2026-05-15.md).
     bool public productionMode;
 
@@ -66,6 +70,11 @@ contract ZKBridgeVerifier {
     error Unauthorized();
     error SimulatedModeNotAllowedInProduction();
     error IncompatibleSP1Verifier(address verifier);
+    /// @notice The selected backend does not perform real cryptographic
+    ///         verification, so it cannot be used once production-locked.
+    error BackendNotProductionReady(uint8 mode);
+    error ProductionAlreadyLocked();
+    error ZeroProgramVKey();
 
     // -----------------------------------------------------------------------
     // Constructor
@@ -79,24 +88,43 @@ contract ZKBridgeVerifier {
         admin = _admin;
         challengeContract = OptimisticBridgeChallenge(_challengeContract);
         verificationMode = _mode;
-        // productionMode defaults false; production deploys call
-        // `lockProduction()` post-deploy to refuse MODE_SIMULATED.
+        // productionMode defaults false; production deploys configure the
+        // SP1 verifier and then call `lockProduction()`.
     }
 
     event ProductionModeLocked();
 
     /// @notice Irreversibly lock the contract into production mode.
-    ///         After this call:
-    ///           - MODE_SIMULATED is rejected at verify time
+    ///         Requires the current backend to be production-ready (see
+    ///         `isProductionReady`). After this call:
+    ///           - only a production-ready backend is accepted at verify time
     ///           - This function reverts on every subsequent call
-    ///           - setVerificationMode rejects any future switch to
-    ///             MODE_SIMULATED
+    ///           - setVerificationMode rejects any switch to a backend that
+    ///             is not production-ready
+    ///           - setSP1Verifier rejects a zero program key
     ///         Admin only. LTP-A-007.
     function lockProduction() external {
         if (msg.sender != admin) revert Unauthorized();
+        if (productionMode) revert ProductionAlreadyLocked();
         if (verificationMode == MODE_SIMULATED) revert SimulatedModeNotAllowedInProduction();
+        if (!_isProductionReady(verificationMode)) {
+            revert BackendNotProductionReady(verificationMode);
+        }
         productionMode = true;
         emit ProductionModeLocked();
+    }
+
+    /// @notice True when `mode` performs real cryptographic verification
+    ///         with the current configuration. Only MODE_SP1 with a
+    ///         configured verifier and a non-zero program key qualifies:
+    ///         MODE_SIMULATED and MODE_STARK check a keccak tag over public
+    ///         bytes, and MODE_RISC_ZERO is not implemented.
+    function isProductionReady(uint8 mode) external view returns (bool) {
+        return _isProductionReady(mode);
+    }
+
+    function _isProductionReady(uint8 mode) internal view returns (bool) {
+        return mode == MODE_SP1 && sp1Verifier != address(0) && sp1ProgramVKey != bytes32(0);
     }
 
     // -----------------------------------------------------------------------
@@ -124,6 +152,11 @@ contract ZKBridgeVerifier {
         // LTP-A-007: refuse simulated proofs when locked into production.
         if (productionMode && verificationMode == MODE_SIMULATED) {
             revert SimulatedModeNotAllowedInProduction();
+        }
+        // Fail closed: once locked, no backend that anyone can satisfy
+        // without a real proof may finalize.
+        if (productionMode && !_isProductionReady(verificationMode)) {
+            revert BackendNotProductionReady(verificationMode);
         }
         // Dispatch to verification backend
         bool valid;
@@ -298,6 +331,9 @@ contract ZKBridgeVerifier {
         if (productionMode && _mode == MODE_SIMULATED) {
             revert SimulatedModeNotAllowedInProduction();
         }
+        if (productionMode && !_isProductionReady(_mode)) {
+            revert BackendNotProductionReady(_mode);
+        }
         verificationMode = _mode;
     }
 
@@ -318,6 +354,9 @@ contract ZKBridgeVerifier {
         if (ISP1VerifierWithHash(_verifier).VERIFIER_HASH() == bytes32(0)) {
             revert IncompatibleSP1Verifier(_verifier);
         }
+        // Once locked, a zero program key would silently make MODE_SP1
+        // not production-ready and brick finalization; refuse it up front.
+        if (productionMode && _vkey == bytes32(0)) revert ZeroProgramVKey();
         sp1Verifier = _verifier;
         sp1ProgramVKey = _vkey;
         emit SP1VerifierUpdated(_verifier, _vkey);

@@ -607,7 +607,11 @@ single 48h delay for everything except the instant-pause path.
    v7 registry using the existing replayer.
 6. **Update `DEPLOYED_CONTRACTS.md`** with v7 addresses, MultiSig
    members, and the governance-proposal IDs that authorized the move.
-7. **Call `lockProduction()`** on the new `ZKBridgeVerifier` (LTP-A-007).
+7. **Bind the SP1 verifier, then call `lockProduction()`** on the new
+   `ZKBridgeVerifier` (LTP-A-007). `lockProduction()` reverts unless the
+   mode is `MODE_SP1` with a verifier and program key set.
+   `DeployMainnetBridge.s.sol` does both before the Timelock handoff;
+   set `MAINNET_SP1_VERIFIER` and `MAINNET_SP1_VKEY`.
 8. **Migrate `BridgeEmitter`** to the new `authorizedSenders` set
    (LTP-A-017) — list every legitimate caller before locking.
 

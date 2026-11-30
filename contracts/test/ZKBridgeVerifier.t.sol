@@ -479,3 +479,207 @@ contract ZKBridgeVerifierSP1Test is Test {
     }
 
 }
+
+/// @dev SP1 verifier that rejects every proof, as a real verifier does for
+///      an invalid one.
+contract RejectingSP1Verifier is ISP1VerifierWithHash {
+    error BadProof();
+
+    function verifyProof(bytes32, bytes calldata, bytes calldata) external pure override {
+        revert BadProof();
+    }
+
+    function VERIFIER_HASH() external pure override returns (bytes32) {
+        return keccak256("rejecting-sp1-verifier");
+    }
+}
+
+/// @notice LTP-A-007: once production-locked, no path that anyone can satisfy
+///         without a real proof may finalize an anchor.
+contract ZKBridgeVerifierProductionTest is Test {
+    OptimisticBridgeChallenge public challenge;
+
+    address admin = address(0xAD);
+    address operator = address(0xBEEF);
+    address attacker = address(0xBAD);
+
+    uint256 constant PERIOD = 7 days;
+    uint256 constant OP_BOND = 0.01 ether;
+    uint256 constant CH_BOND = 0.001 ether;
+
+    bytes32 constant DIGEST = keccak256("prod-anchor-digest");
+    bytes32 constant STH_ROOT = keccak256("prod-sth-root");
+    bytes32 constant OP_VK_HASH = keccak256("prod-op-vk");
+    uint64 constant TREE_SIZE = 7;
+    uint64 constant STH_SEQ = 9;
+    bytes32 constant VKEY = keccak256("prod-vkey");
+
+    function setUp() public {
+        challenge = new OptimisticBridgeChallenge(admin, PERIOD, OP_BOND, CH_BOND);
+        vm.deal(operator, 10 ether);
+    }
+
+    function _inputs() internal pure returns (ZKBridgeVerifier.PublicInputs memory) {
+        return ZKBridgeVerifier.PublicInputs({
+            sthRootHash: STH_ROOT,
+            operatorVkHash: OP_VK_HASH,
+            treeSize: TREE_SIZE,
+            sthSequence: STH_SEQ
+        });
+    }
+
+    function _deploy(uint8 mode) internal returns (ZKBridgeVerifier zk) {
+        zk = new ZKBridgeVerifier(admin, address(challenge), mode);
+        vm.prank(admin);
+        challenge.setZKVerifier(address(zk));
+        vm.prank(operator);
+        challenge.openWindow{value: OP_BOND}(DIGEST);
+    }
+
+    function _lockedSP1(address verifier) internal returns (ZKBridgeVerifier zk) {
+        zk = _deploy(1);
+        vm.startPrank(admin);
+        zk.setSP1Verifier(verifier, VKEY);
+        zk.lockProduction();
+        vm.stopPrank();
+    }
+
+    /// The tag anyone can compute from public bytes for the legacy STARK path.
+    function _forgedStarkProof() internal pure returns (bytes memory) {
+        bytes memory layers = abi.encodePacked(bytes32(0), bytes32(0), bytes32(0));
+        bytes32 tag = keccak256(
+            abi.encodePacked(STH_ROOT, OP_VK_HASH, TREE_SIZE, STH_SEQ, layers, "stark-verify")
+        );
+        return abi.encodePacked(layers, tag);
+    }
+
+    // --- lockProduction preconditions ---
+
+    function test_lock_rejects_stark_mode() public {
+        ZKBridgeVerifier zk = _deploy(3);
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(3))
+        );
+        zk.lockProduction();
+    }
+
+    function test_lock_rejects_sp1_without_verifier() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(1))
+        );
+        zk.lockProduction();
+    }
+
+    function test_lock_rejects_sp1_with_zero_vkey() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        vm.startPrank(admin);
+        zk.setSP1Verifier(address(new CompliantSP1Verifier()), bytes32(0));
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(1))
+        );
+        zk.lockProduction();
+        vm.stopPrank();
+    }
+
+    function test_lock_rejects_risc_zero_mode() public {
+        ZKBridgeVerifier zk = _deploy(2);
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(2))
+        );
+        zk.lockProduction();
+    }
+
+    function test_lock_is_one_shot() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        vm.prank(admin);
+        vm.expectRevert(ZKBridgeVerifier.ProductionAlreadyLocked.selector);
+        zk.lockProduction();
+    }
+
+    // --- the forgeable paths stay open only while unlocked ---
+
+    function test_unlocked_stark_tag_is_forgeable_by_anyone() public {
+        // Documents why MODE_STARK must never be production: an attacker with
+        // no secret finalizes the anchor.
+        ZKBridgeVerifier zk = _deploy(3);
+        vm.prank(attacker);
+        zk.verifyAndFinalize(DIGEST, _forgedStarkProof(), _inputs());
+        assertTrue(challenge.isFinalized(DIGEST));
+    }
+
+    function test_locked_cannot_switch_to_stark() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(3))
+        );
+        zk.setVerificationMode(3);
+    }
+
+    function test_locked_cannot_switch_to_risc_zero() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.BackendNotProductionReady.selector, uint8(2))
+        );
+        zk.setVerificationMode(2);
+    }
+
+    function test_locked_cannot_zero_the_program_key() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        address next = address(new CompliantSP1Verifier());
+        vm.prank(admin);
+        vm.expectRevert(ZKBridgeVerifier.ZeroProgramVKey.selector);
+        zk.setSP1Verifier(next, bytes32(0));
+    }
+
+    function test_locked_can_rotate_to_another_real_verifier() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        address next = address(new CompliantSP1Verifier());
+        vm.prank(admin);
+        zk.setSP1Verifier(next, keccak256("next-vkey"));
+        assertEq(zk.sp1Verifier(), next);
+        assertTrue(zk.isProductionReady(1));
+    }
+
+    // --- verification once locked ---
+
+    function test_locked_rejects_forged_stark_proof() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new RejectingSP1Verifier()));
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, _forgedStarkProof(), _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_locked_rejects_mock_128_byte_proof() public {
+        // Unlocked MODE_SP1 with no verifier accepts any 128-byte blob.
+        // Locked, the same blob goes to the real verifier and is refused.
+        ZKBridgeVerifier zk = _lockedSP1(address(new RejectingSP1Verifier()));
+        bytes memory blob = new bytes(128);
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, blob, _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_locked_accepts_when_real_verifier_accepts() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        zk.verifyAndFinalize(DIGEST, new bytes(260), _inputs());
+        assertTrue(challenge.isFinalized(DIGEST));
+    }
+
+    function testFuzz_locked_never_finalizes_without_verifier_acceptance(bytes calldata proof)
+        public
+    {
+        ZKBridgeVerifier zk = _lockedSP1(address(new RejectingSP1Verifier()));
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, proof, _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+}

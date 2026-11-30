@@ -11,6 +11,30 @@ public-surface promise and the cross-version compatibility matrix.
 
 ## [Unreleased]
 
+### Security
+- **[BREAKING]** `ZKBridgeVerifier` production mode now fails closed on
+  every backend that does not perform real cryptographic verification
+  (LTP-A-007). `lockProduction()` previously refused only
+  `MODE_SIMULATED`. `MODE_STARK` checks a keccak tag over public bytes
+  that anyone can compute, and `MODE_SP1` with no verifier set accepts
+  any 128-byte blob, so a production-locked contract in either state
+  let anyone finalize any anchor instantly. Now `lockProduction()`
+  reverts unless the mode is `MODE_SP1` with a configured verifier and a
+  non-zero program key, a locked contract rejects every other backend at
+  verify time and in `setVerificationMode`, `setSP1Verifier` refuses a
+  zero program key once locked, and `lockProduction()` is one-shot as
+  its NatSpec already claimed. New view `isProductionReady(uint8)`;
+  new errors `BackendNotProductionReady`, `ProductionAlreadyLocked`,
+  `ZeroProgramVKey`. Unlocked (testnet) behaviour is unchanged
+- **[BREAKING]** `DeployMainnetBridge.s.sol` no longer defaults to
+  `MODE_STARK` and no longer accepts `MAINNET_ZK_MODE`. It requires
+  `MAINNET_SP1_VERIFIER` and `MAINNET_SP1_VKEY`, binds the verifier,
+  calls `lockProduction()` before handing admin to the Timelock,
+  requires the Timelock to be a contract with a minimum delay of at
+  least 24 hours, and refuses known testnet chain IDs unless
+  `ALLOW_TESTNET_DEPLOY=true`, matching `DeployMainnet.s.sol`. A new
+  Foundry test executes the script end to end
+
 ### Fixed
 - Inference gateway no longer routes the request's own model name into
   a log line or an error body. CodeQL flagged it as a high-severity

@@ -233,6 +233,21 @@ The constructor sets `resolutionGracePeriod = 14 days`. `setResolutionGracePerio
 - `ZKBridgeVerifier` gains `bool public productionMode` + constructor arg. When true, `_verifySimulated` reverts with `SimulatedModeNotAllowedInProduction()`.
 - `DeployProduction.s.sol` sets this to `true` on mainnet. `MODE_STARK_LEGACY` (128B simulated STARK) gated identically.
 
+**Addendum, 2026-11-30 (remediation completed, status unchanged).** A
+review found the source did not yet match the two bullets above:
+`lockProduction()` refused only `MODE_SIMULATED`, so `MODE_STARK` (both
+the legacy 128-byte and the v3 layout are a keccak tag over public bytes)
+and `MODE_SP1` with no verifier configured stayed accepted after the
+lock, and `DeployMainnetBridge.s.sol` (the script the bullet calls
+`DeployProduction.s.sol`) defaulted to `MODE_STARK` and never called
+`lockProduction()`. Both are now closed in source: production mode
+accepts only `MODE_SP1` with a configured verifier and a non-zero program
+key, and the mainnet bridge script binds the verifier and locks before
+the Timelock handoff. Regression tests:
+`ZKBridgeVerifierProductionTest` in `contracts/test/ZKBridgeVerifier.t.sol`
+and `contracts/test/DeployMainnetBridge.t.sol`. Like the rest of this
+finding it awaits the v7 deploy.
+
 ---
 
 ### LTP-A-008 — Cross-chain anchor replay (Orbit Chain-class)

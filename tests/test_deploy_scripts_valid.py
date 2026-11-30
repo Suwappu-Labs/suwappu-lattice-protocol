@@ -50,7 +50,8 @@ class TestEnvVarReferences:
         assert "MAINNET_CHALLENGE_PERIOD" in content
         assert "MAINNET_OPERATOR_BOND" in content
         assert "MAINNET_CHALLENGER_BOND" in content
-        assert "MAINNET_ZK_MODE" in content
+        assert "MAINNET_SP1_VERIFIER" in content
+        assert "MAINNET_SP1_VKEY" in content
 
     def test_mainnet_governance_references_correct_env_vars(self):
         content = self._read_script("DeployMainnetGovernance.s.sol")
@@ -82,9 +83,28 @@ class TestProductionEnforcement:
         content = self._read_script("DeployMainnetBridge.s.sol")
         assert "604800" in content  # 7 days default
 
-    def test_mainnet_bridge_default_is_stark(self):
+    def test_mainnet_bridge_cannot_select_forgeable_zk_mode(self):
+        # LTP-A-007: MODE_STARK and MODE_SIMULATED check a keccak tag over
+        # public bytes. The mainnet script must not offer a mode switch.
         content = self._read_script("DeployMainnetBridge.s.sol")
-        assert "uint256(3)" in content  # STARK mode default
+        assert "MAINNET_ZK_MODE" not in content
+        assert "ZK_MODE_SP1 = 1" in content
+
+    def test_mainnet_bridge_locks_production_before_handoff(self):
+        content = self._read_script("DeployMainnetBridge.s.sol")
+        lock = content.index("zkVerifier.lockProduction()")
+        handoff = content.index("zkVerifier.transferAdmin(timelockAdmin)")
+        assert content.index("zkVerifier.setSP1Verifier(") < lock < handoff
+
+    def test_mainnet_bridge_refuses_known_testnets(self):
+        content = self._read_script("DeployMainnetBridge.s.sol")
+        assert "ALLOW_TESTNET_DEPLOY" in content
+        for chain_id in ("31337", "84532", "11155111", "103115120"):
+            assert chain_id in content
+
+    def test_mainnet_bridge_enforces_timelock_delay(self):
+        content = self._read_script("DeployMainnetBridge.s.sol")
+        assert "getMinDelay() >= 24 hours" in content
 
     def _read_script(self, filename: str) -> str:
         path = os.path.join(SCRIPT_DIR, filename)

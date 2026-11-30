@@ -7,11 +7,21 @@ import {LTPAnchorRegistry} from "../src/LTPAnchorRegistry.sol";
 import {OptimisticBridgeChallenge} from "../src/OptimisticBridgeChallenge.sol";
 import {ZKBridgeVerifier} from "../src/ZKBridgeVerifier.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import {ISP1VerifierWithHash} from "sp1-contracts/ISP1Verifier.sol";
 
 /// @title Security.t.sol
 /// @notice Forge regression tests for the Solidity-layer hardening fixes in
 ///         docs/security/audits/internal/SECURITY_AUDIT_2026-05-15.md (LTP-A-006, LTP-A-007,
 ///         LTP-A-017, LTP-A-029).
+/// @dev Minimal SP1 verifier that accepts every proof, for lock-state tests.
+contract LockTestSP1Verifier is ISP1VerifierWithHash {
+    function verifyProof(bytes32, bytes calldata, bytes calldata) external pure override {}
+
+    function VERIFIER_HASH() external pure override returns (bytes32) {
+        return keccak256("lock-test-sp1-verifier");
+    }
+}
+
 contract SecurityTest is Test {
     address admin = address(0xA11CE);
     address bob = address(0xB0B);
@@ -83,8 +93,10 @@ contract SecurityTest is Test {
             admin, 1 hours, 1 wei, 1 wei
         );
         ZKBridgeVerifier zk = new ZKBridgeVerifier(admin, address(ch), 1); // MODE_SP1
-        vm.prank(admin);
+        vm.startPrank(admin);
+        zk.setSP1Verifier(address(new LockTestSP1Verifier()), keccak256("vkey"));
         zk.lockProduction();
+        vm.stopPrank();
         assertTrue(zk.productionMode());
 
         vm.prank(admin);

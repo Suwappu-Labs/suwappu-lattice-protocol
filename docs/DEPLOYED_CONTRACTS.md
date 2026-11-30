@@ -142,7 +142,7 @@ See [Bridge Trust Model](BRIDGE_TRUST_MODEL.md) for what this means concretely f
 | MultiSig Byzantine threshold | `contracts/script/DeployMainnet.s.sol` | `threshold >= ceil(N/2) + 1` (no more 2-of-2) |
 | Timelock minimum delay | `contracts/script/DeployMainnet.s.sol` | `>= 24 hours` for mainnet (no more 60-second windows) |
 | Reject testnet deploys via mainnet script | `contracts/script/DeployMainnet.s.sol` | Refuses chain IDs 31337, 84532, 11155111, 103115120 unless `ALLOW_TESTNET_DEPLOY=true` |
-| ZK production-mode lock | `contracts/src/ZKBridgeVerifier.sol::lockProduction()` | Admin call irreversibly refuses `MODE_SIMULATED` |
+| ZK production-mode lock | `contracts/src/ZKBridgeVerifier.sol::lockProduction()` | Admin call irreversibly restricts the fast path to `MODE_SP1` with a configured verifier; refuses `MODE_SIMULATED`, `MODE_STARK` and an unconfigured `MODE_SP1` |
 | BridgeEmitter authorized senders | `contracts/src/BridgeEmitter.sol` | New deploys pass `permissionless=false` and call `setAuthorized(...)` per legitimate caller |
 | Signer rotation grace period | `contracts/src/LTPAnchorRegistry.sol::rotateSignerWithGrace` | New optional admin function lets in-flight anchors signed by the old key remain valid for up to 7 days after rotation |
 
