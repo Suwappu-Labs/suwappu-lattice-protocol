@@ -342,7 +342,8 @@ signer bitmap and seven signatures.
 | Six signatures, or a signature attributed to the wrong signer | Rejected |
 
 The transaction total is execution plus standard calldata pricing plus
-the base cost, computed in the test, not observed on a network. It sits
+the base cost, computed in the test. The figure observed on Base Sepolia
+is below. It sits
 under the 16.7M per-transaction gas cap introduced with the Osaka fork
 (from memory; confirm for the target chain). Each key registration is its
 own transaction of about 7.85M gas.
@@ -350,9 +351,28 @@ own transaction of about 7.85M gas.
 Storing keys costs about 115k gas more per verify than passing them in
 calldata, in exchange for a transaction that carries 24 KB, not 290 KB.
 
+**On Base Sepolia.** On 2026-11-30 the helper, the verifier and a
+state-changing version of the prototype (`LTPQuorumAnchor`) were deployed
+to Base Sepolia, nine keys registered, and one root anchored with seven
+LTP-produced signatures.
+
+| Item | Value |
+|---|---|
+| ML-DSA-65 verifier | `0x7C438371B12B97eE41C6CAc6A8e5ad43eBaF8eAd` |
+| `LTPQuorumAnchor` | `0x5467E2c99434b6826E3a311782c634F2AdEF213f` |
+| Quorum transaction | `0x7d7173403e50f1435e90e6716bc8620941600bd024d55cd37997865a585da515` |
+| Gas used by the quorum transaction | 9,620,050 |
+| Gas used per key registration | about 8,357,000 |
+| Total gas, 14 transactions | 95,537,903; about 0.00057 ETH in fees |
+
+The contract reads back the signer bitmap for the anchored root. Details
+and the read-back command are in
+[`pq-parity-repro/`](pq-parity-repro/README.md).
+
 **Limits of this measurement:**
 
-- Local EVM only. No transaction was sent to any testnet.
+- One quorum transaction on one testnet. Sources are not verified on an
+  explorer.
 - The verifier is unaudited and the prototype is unreviewed.
 - Only ML-DSA-65 with an empty context was signed. LTP's signing side
   has no context parameter yet.

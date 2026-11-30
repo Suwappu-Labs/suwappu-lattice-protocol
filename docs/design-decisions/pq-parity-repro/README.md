@@ -72,9 +72,9 @@ thousand between runs.
 
 ## Deploying to a testnet
 
-Not yet broadcast to any public network. The script below was run on
-2026-11-21 against a local fork of Base Sepolia (chain 84532), where all
-14 transactions succeeded:
+Broadcast to Base Sepolia (chain 84532) on 2026-11-30, after a dry run
+on a local fork on 2026-11-21. All 14 transactions succeeded, with the
+same gas on the fork and on the network:
 
 | Transaction | Gas used |
 |---|---|
@@ -103,3 +103,29 @@ FOUNDRY_FFI=false forge script script/DeployLTPQuorum.s.sol:DeployLTPQuorum --rp
 The deploy script reads its inputs with `vm.readFile` and does not use
 FFI. The deployer needs about 0.003 testnet ETH. `LTPQuorumAnchor` is
 unreviewed test code: do not point anything of value at it.
+
+### Base Sepolia deployment (2026-11-30)
+
+| Contract | Address |
+|---|---|
+| Keccak-f[1600] helper | `0xe22010de51c58b49dDb1ec0638F46Fa54d5861F1` |
+| ML-DSA-65 verifier (`ZKNOX_dilithium65`) | `0x7C438371B12B97eE41C6CAc6A8e5ad43eBaF8eAd` |
+| `LTPQuorumAnchor` | `0x5467E2c99434b6826E3a311782c634F2AdEF213f` |
+
+| Item | Value |
+|---|---|
+| Quorum transaction | `0x7d7173403e50f1435e90e6716bc8620941600bd024d55cd37997865a585da515` (block 65669007, 9,620,050 gas) |
+| Anchored root | `0x8504998130c126eb0ea99f7c6041291d4f8cb24863b95638fac28e9a81a737be` |
+| Signer bitmap | 443 (signers 0, 1, 3, 4, 5, 7, 8) |
+| Total fees, all 14 transactions | about 0.00057 ETH |
+| Deployer | `0xB58BA566000E1BE21e7dD38365e3a70acd5b3aB7`, a throwaway key that also holds admin on the anchor. Keys are sealed |
+
+Read the result back:
+
+```bash
+cast call 0x5467E2c99434b6826E3a311782c634F2AdEF213f "anchoredBitmap(bytes32)(uint256)" 0x8504998130c126eb0ea99f7c6041291d4f8cb24863b95638fac28e9a81a737be --rpc-url https://sepolia.base.org
+```
+
+These are measurement contracts, not LTP deployments, and are not listed
+in `docs/DEPLOYED_CONTRACTS.md`. Sources are not verified on an explorer.
+The nine signing keys were generated for the test and discarded.
