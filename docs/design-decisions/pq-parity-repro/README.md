@@ -127,5 +127,10 @@ cast call 0x5467E2c99434b6826E3a311782c634F2AdEF213f "anchoredBitmap(bytes32)(ui
 ```
 
 These are measurement contracts, not LTP deployments, and are not listed
-in `docs/DEPLOYED_CONTRACTS.md`. Sources are not verified on an explorer.
+in `docs/DEPLOYED_CONTRACTS.md`. The verifier and the anchor are
+source-verified on Sourcify (exact match) and on the Base Sepolia
+Blockscout explorer. They are not verified on Basescan, which needs an
+Etherscan API key. The Keccak helper is raw bytecode with no Solidity
+source, so it cannot be source-verified; the verifier checks it by code
+hash.
 The nine signing keys were generated for the test and discarded.
