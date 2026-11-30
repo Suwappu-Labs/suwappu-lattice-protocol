@@ -192,7 +192,7 @@ tests:
 
 | Outcome | Count | Mutants |
 |---|---|---|
-| Now killed | 13 | Mode-switch success path (4); verify-time guard (2); `isProofUsed` (2); `ProductionModeLocked`, `ProofVerified` and `SP1VerifierUpdated` events (3); zero-hash verifier check (1); each zero public input alone (1). Plus the RISC Zero fall-through, counted under conditional replacement |
+| Now killed | 13 | Mode-switch success path (3); verify-time guard (2); `isProofUsed` (2); `ProductionModeLocked`, `ProofVerified` and `SP1VerifierUpdated` events (3); zero-hash verifier check (1); each zero public input alone (1); unimplemented RISC Zero mode falling through to the STARK tag check (1) |
 | Still surviving, equivalent | 7 | Two `return false` → `revert()` in the STARK parser (the proof is rejected either way); the unused `MODE_RISC_ZERO` constant; the simulated-mode revert at verify time, twice (the next guard rejects the same state); the RISC Zero `revert` (falls through to the same error); `ProofRejected`, which is emitted immediately before a revert and so can never be observed |
 | Still surviving, behaviour-changing | 3 | Three length and version guards in the v3 STARK parser set to `false`. They change which malformed proofs `MODE_STARK` rejects. `MODE_STARK` accepts forged proofs by construction and is refused once locked, so these do not bear on the claim, but they are untested code |
 
