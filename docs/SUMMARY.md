@@ -57,6 +57,7 @@
 * [Gate 5 + Gate 6 Closure (2026-05-15)](plans/2026-05-15-gate-5-6-closure.md)
 * [Research Round (2026-08-16)](plans/2026-08-16-research-round.md)
 * [Release Readiness (2026-11-30)](plans/2026-11-30-release-readiness.md)
+* [Go/No-Go: v7 Bridge Fast Path (2026-11-30)](plans/2026-11-30-v7-fast-path-go-no-go.md)
 
 ## Security
 
