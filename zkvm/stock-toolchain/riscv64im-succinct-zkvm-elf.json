@@ -1,0 +1,32 @@
+{
+  "arch": "riscv64",
+  "code-model": "medium",
+  "cpu": "generic-rv64",
+  "data-layout": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+  "eh-frame-header": false,
+  "emit-debug-gdb-scripts": false,
+  "executables": true,
+  "features": "+m",
+  "linker": "rust-lld",
+  "linker-flavor": "gnu-lld",
+  "llvm-abiname": "lp64",
+  "llvm-target": "riscv64",
+  "max-atomic-width": 64,
+  "atomic-cas": true,
+  "os": "zkvm",
+  "vendor": "succinct",
+  "panic-strategy": "abort",
+  "relocation-model": "static",
+  "singlethread": true,
+  "target-pointer-width": 64,
+  "metadata": {
+    "description": "SP1 zkVM RV64IM, stock-nightly spec mirroring succinct-1.96.0-64bit",
+    "tier": 3,
+    "host_tools": false,
+    "std": null,
+    "standard_library_support": {
+      "default": [],
+      "supported": []
+    }
+  }
+}

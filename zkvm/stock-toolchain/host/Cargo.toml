@@ -1,0 +1,9 @@
+[package]
+name = "ltp-sp1-host"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sp1-sdk = { version = "6.10.0", features = ["native-gnark"] }
+tokio = { version = "1", features = ["full"] }
+hex = "0.4"

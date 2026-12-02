@@ -12,7 +12,7 @@ description = "SP1 zkVM circuit: proves ML-DSA-65 signature validity for ETP bri
 # NTT/matrix-expansion working set. sp1-zkvm 6.x redesigned this: STACK_TOP
 # is ~1.875GB and heap MAX_MEMORY defaults to 128GB (build-time
 # configurable via SP1_ZKVM_MAX_MEMORY) -- see sp1-zkvm's build.rs.
-sp1-zkvm = "6.3.1"
+sp1-zkvm = "6.10.0"
 sha3 = "0.10"
 # Pure-Rust ML-DSA-65 (FIPS 204) — compatible with SP1's RISC-V target
 ml-dsa = "0.1.0-rc.8"
