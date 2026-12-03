@@ -57,7 +57,6 @@ check "multisig holds PROPOSER_ROLE" "$("$CAST" call "$TIMELOCK" 'hasRole(bytes3
 
 echo "== MultiSig (runbook §13.4)"
 check "multisig threshold()" "$(call "$MULTISIG" 'threshold()(uint256)')" eq "$EXPECT_THRESHOLD"
-check "multisig ownerCount() (as the runbook calls it)" "$(call "$MULTISIG" 'ownerCount()(uint256)')" eq "$EXPECT_OWNERS"
 owners=$("$CAST" call "$MULTISIG" 'getOwners()(address[])' --rpc-url "$RPC_URL" 2>/dev/null | tr -d '[] ' | tr ',' '\n' | grep -c 0x)
 check "multisig getOwners() length" "$owners" eq "$EXPECT_OWNERS"
 

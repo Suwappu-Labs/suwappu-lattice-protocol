@@ -612,6 +612,18 @@ single 48h delay for everything except the instant-pause path.
    mode is `MODE_SP1` with a verifier and program key set.
    `DeployMainnetBridge.s.sol` does both before the Timelock handoff;
    set `MAINNET_SP1_VERIFIER` and `MAINNET_SP1_VKEY`.
+
+   `MAINNET_SP1_VERIFIER` can be one of two Succinct contracts, listed per
+   chain in `contracts/lib/sp1-contracts/contracts/deployments/`:
+
+   | Choice | Follows SP1 upgrades | Who can change what is accepted |
+   |---|---|---|
+   | Version-pinned verifier (`V6_1_0_SP1_VERIFIER_GROTH16`) | No: each new SP1 circuit needs a Timelock proposal to rebind | Only this deployment's governance |
+   | `SP1_VERIFIER_GATEWAY_GROTH16` | Yes | Also Succinct, by adding a route; existing routes cannot be replaced, and freezing one stops it verifying |
+
+   The program key must come from the same guest build as the proofs, and
+   the proofs must be for a circuit version the bound contract accepts
+   (SP1 6.10 produces v6.1.0 proofs).
 8. **Migrate `BridgeEmitter`** to the new `authorizedSenders` set
    (LTP-A-017) — list every legitimate caller before locking.
 
@@ -628,13 +640,24 @@ cast call <V7_TIMELOCK> "getMinDelay()(uint256)" --rpc-url "$BASE_SEPOLIA_RPC_UR
 # Expect: 172800  (48h)
 
 # v7 MultiSig
-cast call <V7_MULTISIG> "threshold()(uint256)"  --rpc-url "$BASE_SEPOLIA_RPC_URL"
-cast call <V7_MULTISIG> "ownerCount()(uint256)" --rpc-url "$BASE_SEPOLIA_RPC_URL"
-# Expect: threshold=5, ownerCount=7
+cast call <V7_MULTISIG> "threshold()(uint256)"    --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast call <V7_MULTISIG> "getOwners()(address[])" --rpc-url "$BASE_SEPOLIA_RPC_URL"
+# Expect: threshold=5, 7 owner addresses matching the signed cosigner list
 
 # v7 ZKBridgeVerifier
 cast call <V7_ZK_VERIFIER> "productionMode()(bool)" --rpc-url "$BASE_SEPOLIA_RPC_URL"
 # Expect: true
+```
+
+Every check above, plus the EIP-1967 implementation slot, the Timelock's
+proposer role, the bound SP1 verifier and program key, and the challenge
+contract's wiring, runs as one read-only script that exits non-zero on
+any mismatch:
+
+```bash
+RPC_URL=... REGISTRY=... REGISTRY_IMPL=... MULTISIG=... TIMELOCK=... \
+CHALLENGE=... ZK_VERIFIER=... SP1_VERIFIER=... SP1_VKEY=... \
+scripts/check_v7_deployment.sh
 ```
 
 ### 13.5 Comparable bridges (for justification in any audit response)

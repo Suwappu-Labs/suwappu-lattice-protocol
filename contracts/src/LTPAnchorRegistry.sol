@@ -501,8 +501,11 @@ contract LTPAnchorRegistry is ILTPAnchorRegistry, Initializable, UUPSUpgradeable
     }
 
     /// @notice Returns the implementation version for upgrade tracking.
+    /// @dev 7: LTP-A-005 binding disputes, LTP-A-030 signer grace-period
+    ///      rotation and the related storage. docs/OPERATOR_RUNBOOK.md §13.4
+    ///      checks for this value after a v7 deploy.
     function version() external pure returns (uint256) {
-        return 6;
+        return 7;
     }
 
     // -----------------------------------------------------------------------

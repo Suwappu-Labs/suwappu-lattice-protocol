@@ -237,7 +237,7 @@ contract LTPAnchorRegistryTest is TestSetup {
 
     // 11. Version
     function test_version() public view {
-        assertEq(registry.version(), 6);
+        assertEq(registry.version(), 7);
     }
 
     // ---- 4B.1 Zero-value guard tests ----
@@ -957,7 +957,7 @@ contract MultiSigTest is TestSetup {
         multisig.executeTransaction(txId);
 
         // Verify upgrade succeeded — version still accessible
-        assertEq(registry.version(), 6);
+        assertEq(registry.version(), 7);
     }
 
     function test_multisig_nonOwnerReverts() public {
@@ -1277,7 +1277,7 @@ contract TimelockGovernanceTest is TestSetup {
         );
         _executeViaMultisig(executeCall);
 
-        assertEq(registry.version(), 6);
+        assertEq(registry.version(), 7);
     }
 
     function test_timelock_cancelPreventsExecution() public {
