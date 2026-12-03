@@ -503,6 +503,32 @@ contract ZeroHashSP1Verifier is ISP1VerifierWithHash {
     }
 }
 
+/// @dev Minimal stand-in for Succinct's SP1VerifierGateway: same `routes`
+///      getter and the same routing by the proof's first four bytes.
+contract TestSP1Gateway {
+    struct Route {
+        address verifier;
+        bool frozen;
+    }
+
+    mapping(bytes4 => Route) public routes;
+
+    function addRoute(address verifier) external {
+        routes[bytes4(ISP1VerifierWithHash(verifier).VERIFIER_HASH())] = Route(verifier, false);
+    }
+
+    function freezeRoute(bytes4 selector) external {
+        routes[selector].frozen = true;
+    }
+
+    function verifyProof(bytes32 vkey, bytes calldata pv, bytes calldata proof) external view {
+        Route memory r = routes[bytes4(proof[:4])];
+        require(r.verifier != address(0), "RouteNotFound");
+        require(!r.frozen, "RouteIsFrozen");
+        ISP1VerifierWithHash(r.verifier).verifyProof(vkey, pv, proof);
+    }
+}
+
 /// @notice LTP-A-007: once production-locked, no path that anyone can satisfy
 ///         without a real proof may finalize an anchor.
 contract ZKBridgeVerifierProductionTest is Test {
@@ -708,6 +734,75 @@ contract ZKBridgeVerifierProductionTest is Test {
         vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
         zk.verifyAndFinalize(DIGEST, _forgedStarkProof(), _inputs());
         assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    // --- Succinct gateway as the bound verifier (finding F5) ---
+
+    function _routedProof(address verifier) internal view returns (bytes memory) {
+        return abi.encodePacked(bytes4(ISP1VerifierWithHash(verifier).VERIFIER_HASH()), new bytes(256));
+    }
+
+    function test_gateway_can_be_bound_and_locked() public {
+        TestSP1Gateway gw = new TestSP1Gateway();
+        CompliantSP1Verifier v = new CompliantSP1Verifier();
+        gw.addRoute(address(v));
+
+        ZKBridgeVerifier zk = _lockedSP1(address(gw));
+        assertTrue(zk.productionMode());
+        assertTrue(zk.sp1VerifierIsGateway());
+
+        zk.verifyAndFinalize(DIGEST, _routedProof(address(v)), _inputs());
+        assertTrue(challenge.isFinalized(DIGEST));
+    }
+
+    function test_gateway_rejects_proof_for_unknown_route() public {
+        TestSP1Gateway gw = new TestSP1Gateway();
+        ZKBridgeVerifier zk = _lockedSP1(address(gw));
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, new bytes(260), _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_gateway_rejects_proof_on_frozen_route() public {
+        TestSP1Gateway gw = new TestSP1Gateway();
+        CompliantSP1Verifier v = new CompliantSP1Verifier();
+        gw.addRoute(address(v));
+        ZKBridgeVerifier zk = _lockedSP1(address(gw));
+        bytes memory proof = _routedProof(address(v));
+        gw.freezeRoute(bytes4(proof));
+
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, proof, _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_gateway_passes_through_a_rejecting_verifier() public {
+        TestSP1Gateway gw = new TestSP1Gateway();
+        RejectingSP1Verifier v = new RejectingSP1Verifier();
+        gw.addRoute(address(v));
+        ZKBridgeVerifier zk = _lockedSP1(address(gw));
+        bytes memory proof = _routedProof(address(v));
+
+        vm.prank(attacker);
+        vm.expectRevert(ZKBridgeVerifier.InvalidProof.selector);
+        zk.verifyAndFinalize(DIGEST, proof, _inputs());
+        assertFalse(challenge.isFinalized(DIGEST));
+    }
+
+    function test_version_pinned_verifier_is_not_marked_gateway() public {
+        ZKBridgeVerifier zk = _lockedSP1(address(new CompliantSP1Verifier()));
+        assertFalse(zk.sp1VerifierIsGateway());
+    }
+
+    function test_contract_that_is_neither_kind_is_rejected() public {
+        ZKBridgeVerifier zk = _deploy(1);
+        // Has code, but neither VERIFIER_HASH() nor routes(bytes4).
+        vm.prank(admin);
+        vm.expectRevert(
+            abi.encodeWithSelector(ZKBridgeVerifier.IncompatibleSP1Verifier.selector, address(challenge))
+        );
+        zk.setSP1Verifier(address(challenge), VKEY);
     }
 
     function test_unlocked_admin_can_switch_modes() public {

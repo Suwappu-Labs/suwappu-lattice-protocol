@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {OptimisticBridgeChallenge} from "./OptimisticBridgeChallenge.sol";
 import {ISP1Verifier, ISP1VerifierWithHash} from "sp1-contracts/ISP1Verifier.sol";
+import {ISP1VerifierGateway} from "sp1-contracts/ISP1VerifierGateway.sol";
 
 /// @title ZKBridgeVerifier
 /// @author Suwappu (SUWAPPU)
@@ -49,8 +50,14 @@ contract ZKBridgeVerifier {
     mapping(bytes32 => bool) public verifiedProofs;
 
     // SP1 verifier integration
-    address public sp1Verifier;     // Succinct's on-chain SP1 verifier (or simulated)
+    /// @notice Succinct's on-chain SP1 verifier: either one version-pinned
+    ///         verifier contract or Succinct's SP1VerifierGateway.
+    address public sp1Verifier;
     bytes32 public sp1ProgramVKey;  // Verification key for the SP1 ML-DSA circuit ELF
+    /// @notice True when `sp1Verifier` is an SP1VerifierGateway rather than
+    ///         a version-pinned verifier. See `setSP1Verifier` for the
+    ///         trust difference.
+    bool public sp1VerifierIsGateway;
 
     // -----------------------------------------------------------------------
     // Events
@@ -59,6 +66,7 @@ contract ZKBridgeVerifier {
     event ProofVerified(bytes32 indexed anchorDigest, bytes32 sthRootHash, bytes32 operatorVkHash, uint64 sthSequence);
     event ProofRejected(bytes32 indexed anchorDigest, string reason);
     event SP1VerifierUpdated(address indexed verifier, bytes32 indexed vkey);
+    event SP1VerifierKindSet(address indexed verifier, bool isGateway);
 
     // -----------------------------------------------------------------------
     // Errors
@@ -343,15 +351,27 @@ contract ZKBridgeVerifier {
     }
 
     /// @notice Set the SP1 on-chain verifier contract and program verification key.
-    /// @dev Asserts the address is actually a compatible SP1 verifier at set time
-    ///      (has code, implements ISP1VerifierWithHash, returns a non-zero hash),
-    ///      rather than trying to infer compatibility from verifyProof()'s call
-    ///      outcome — verifyProof has no return value, so a compliant verifier's
-    ///      success and a no-code address are otherwise indistinguishable.
+    /// @dev Accepts either kind of Succinct verifier contract:
+    ///
+    ///      - A version-pinned verifier (implements ISP1VerifierWithHash with a
+    ///        non-zero VERIFIER_HASH). Nobody but this contract's admin can
+    ///        change what it accepts, but every SP1 circuit upgrade needs a
+    ///        Timelock proposal to rebind.
+    ///      - Succinct's SP1VerifierGateway (answers `routes(bytes4)`). Follows
+    ///        SP1 upgrades without a rebind, but trusts the gateway's owner:
+    ///        Succinct can add a route for a new verifier, which then accepts
+    ///        proofs for this program key. Existing routes cannot be replaced,
+    ///        and a frozen route stops verifying.
+    ///
+    ///      Compatibility is asserted at set time rather than inferred from
+    ///      verifyProof()'s outcome: verifyProof has no return value, so a
+    ///      compliant verifier's success and a no-code address are otherwise
+    ///      indistinguishable.
     function setSP1Verifier(address _verifier, bytes32 _vkey) external {
         if (msg.sender != admin) revert Unauthorized();
         if (_verifier.code.length == 0) revert IncompatibleSP1Verifier(_verifier);
-        if (ISP1VerifierWithHash(_verifier).VERIFIER_HASH() == bytes32(0)) {
+        bool isGateway = _isSP1Gateway(_verifier);
+        if (!isGateway && _verifierHash(_verifier) == bytes32(0)) {
             revert IncompatibleSP1Verifier(_verifier);
         }
         // Once locked, a zero program key would silently make MODE_SP1
@@ -359,6 +379,23 @@ contract ZKBridgeVerifier {
         if (productionMode && _vkey == bytes32(0)) revert ZeroProgramVKey();
         sp1Verifier = _verifier;
         sp1ProgramVKey = _vkey;
+        sp1VerifierIsGateway = isGateway;
         emit SP1VerifierUpdated(_verifier, _vkey);
+        emit SP1VerifierKindSet(_verifier, isGateway);
+    }
+
+    /// @dev A gateway answers the public `routes(bytes4)` getter with an
+    ///      (address, bool) pair, even for an unknown selector.
+    function _isSP1Gateway(address v) internal view returns (bool) {
+        (bool ok, bytes memory ret) =
+            v.staticcall(abi.encodeWithSelector(ISP1VerifierGateway.routes.selector, bytes4(0)));
+        return ok && ret.length == 64;
+    }
+
+    /// @dev Zero when the call fails or returns something other than a word.
+    function _verifierHash(address v) internal view returns (bytes32 h) {
+        (bool ok, bytes memory ret) =
+            v.staticcall(abi.encodeWithSelector(ISP1VerifierWithHash.VERIFIER_HASH.selector));
+        if (ok && ret.length == 32) h = abi.decode(ret, (bytes32));
     }
 }

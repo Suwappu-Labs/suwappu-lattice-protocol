@@ -19,7 +19,11 @@ import {TimelockController} from "@openzeppelin/contracts/governance/TimelockCon
 ///
 /// Required environment variables:
 ///   MAINNET_TIMELOCK_ADMIN — TimelockController address (24hr+ min delay)
-///   MAINNET_SP1_VERIFIER   — Succinct SP1 verifier contract on this chain
+///   MAINNET_SP1_VERIFIER   — Succinct SP1 verifier on this chain: either a
+///                            version-pinned verifier (e.g. V6_1_0) or the
+///                            SP1VerifierGateway. See
+///                            ZKBridgeVerifier.setSP1Verifier for the trust
+///                            difference.
 ///   MAINNET_SP1_VKEY       — program verification key of the ML-DSA guest
 ///
 /// Optional (with production defaults):
