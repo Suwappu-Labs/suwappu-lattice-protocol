@@ -1,0 +1,13 @@
+{
+ "root": "5836e0f0afcf88ae3629fbb622bc7c9a1e54dc36a8a147caa61c1c24fe9f44ef",
+ "seq": 7,
+ "tree": 1024,
+ "vk_sha3": "c45764f32b942df46243ae9cd13333d63321922d6ae202f8da9dddbe7c4ef6dd",
+ "proof_system": "SP1 6.10.0 Groth16 over BN254, circuit v6.1.0",
+ "guest_elf_sha256": "1aac1e6202f2251126ad7076483579a71cb51323808a9a6673483daa23d50004",
+ "cycles": 3006036,
+ "program_vkey": "0x000ff490e9b2912d324a02a1437388ffaf37695e80e99658de2cfb0e8402f3d1",
+ "public_values_layout": "root(32) || sha3_256(vk)(32) || tree_size(8 BE) || sequence(8 BE)",
+ "base_sepolia_sp1_verifier_v6_1_0": "0xb69f2584CBcFf99a58C4e7002E8b89Af54a6f4e2",
+ "note": "Witness is a throwaway ML-DSA-65 key generated for this test; no secret material is stored."
+}
