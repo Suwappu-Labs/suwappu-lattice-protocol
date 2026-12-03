@@ -326,3 +326,22 @@ on-chain.
 
 The last link is still classical: the on-chain proof is Groth16 over
 BN254.
+
+### Status of F5 and F6 (2026-12-03)
+
+Both fixed in source on this branch; the Base Sepolia rehearsal contracts
+above predate the fix.
+
+- **F5.** `setSP1Verifier` now also accepts Succinct's gateway.
+  `contracts/test/fork/RealProofFinalizes.t.sol` deploys a fresh bridge
+  on a fork of Base Sepolia, binds it to Succinct's live gateway and,
+  separately, its live v6.1.0 verifier, locks it, opens a window with the
+  1 ETH minimum bond, and finalizes it with the real proof from C3. The
+  bond is returned, and the same proof with a wrong tree size is
+  rejected. This shows D4 end to end against live Succinct bytecode; it
+  is still a fork, not a transaction.
+- **F6.** `version()` returns 7. The runbook uses `getOwners()`, and the
+  check script no longer calls the missing function.
+
+Still open: F1, F2, B3, and an on-chain D4 transaction.
+

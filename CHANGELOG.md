@@ -11,6 +11,27 @@ public-surface promise and the cross-version compatibility matrix.
 
 ## [Unreleased]
 
+### Changed
+- `LTPAnchorRegistry.version()` returns 7. The v7 changes (LTP-A-005,
+  LTP-A-030) were already in source while it still returned 6, so the
+  runbook's post-deploy check could not pass
+- `ZKBridgeVerifier.setSP1Verifier` accepts Succinct's
+  `SP1VerifierGateway` as well as a version-pinned verifier. Previously
+  only a contract exposing `VERIFIER_HASH()` was accepted, so the gateway
+  reverted and every SP1 circuit upgrade forced a rebind. Which kind is
+  bound is exposed as `sp1VerifierIsGateway()` and the new
+  `SP1VerifierKindSet` event; the trust difference is documented on the
+  function and in the runbook. A contract that is neither kind now
+  reverts with `IncompatibleSP1Verifier` instead of a raw call failure
+- The zkVM guest builds with stock nightly Rust
+  (`zkvm/stock-toolchain/`) and depends on `sp1-zkvm` 6.10.0, up from
+  6.3.1, which was inside advisory GHSA-p7v2-jjv3-8p8f
+
+### Fixed
+- Runbook §13.4 called `ownerCount()` on `LTPMultiSig`, which does not
+  exist. It now uses `getOwners()`, and `scripts/check_v7_deployment.sh`
+  runs every §13.4 check against the chain
+
 ### Security
 - **[BREAKING]** `ZKBridgeVerifier` production mode now fails closed on
   every backend that does not perform real cryptographic verification
